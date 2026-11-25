@@ -414,6 +414,57 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask):
+    ask("""
+        SELECT t.county, count(*) AS town_count, c.towns
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+        GROUP BY t.county, c.towns
+        ORDER BY town_count DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT sum(town_count) AS total_towns
+        FROM (
+            SELECT county, count(*) AS town_count
+            FROM towns
+            GROUP BY county
+        ) AS counts
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The sum equals the number of rows in towns because each town belongs to exactly one county and is counted only once.
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT county,
+               sum(population) AS total_population,
+               round(
+                   100.0 * sum(
+                       CASE WHEN average_single_family_bill_dollars > 10000
+                       THEN population ELSE 0 END
+                   ) / sum(population), 1
+               ) AS population_share
+        FROM towns
+        GROUP BY county
+        ORDER BY total_population DESC
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
