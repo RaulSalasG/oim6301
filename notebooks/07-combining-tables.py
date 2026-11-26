@@ -216,6 +216,40 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT count(*) AS total_rows
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+    """)
+    return
+
+
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT t.name, t.county, t.population,
+               c.population AS county_population,
+               round(100.0 * t.population / c.population, 1) AS population_share
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+        ORDER BY population_share DESC
+        LIMIT 5
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The join returns 351 rows because each town belongs to exactly one county.
+
+    Nantucket has a population share of 100% because it is the only town in its county.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -273,6 +307,18 @@ def _(mo):
     *Check yourself: four territories, Columbia, Bentonville, Dallas and Austin.*
 
     **Going further.** List the employees with the number of territories each covers, and check that the counts add up to the rows of `employee_territories`. Then find the same four territories with `WHERE NOT EXISTS (...)`.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT t.*
+        FROM territories AS t
+        LEFT JOIN employee_territories AS e
+            ON t.TerritoryID = e.TerritoryID
+        WHERE e.TerritoryID IS NULL
     """)
     return
 
@@ -378,6 +424,26 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT ShipCountry, sum(Freight) AS total_freight
+        FROM orders
+        GROUP BY ShipCountry
+        ORDER BY total_freight DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT sum(Freight) AS total_freight
+        FROM orders
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -411,6 +477,33 @@ def _(ask, northwind_database):
     ORDER BY discontinued_products DESC, s.city
     LIMIT 5;
 
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT c.CategoryName,
+               sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS revenue
+        FROM order_details AS d
+        JOIN products AS p ON d.ProductID = p.ProductID
+        JOIN categories AS c ON p.CategoryID = c.CategoryID
+        JOIN orders AS o ON d.OrderID = o.OrderID
+        WHERE o.ShipCountry = 'USA'
+        GROUP BY c.CategoryName
+        ORDER BY revenue DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT sum(d.UnitPrice * d.Quantity * (1 - d.Discount)) AS total_revenue
+        FROM orders AS o
+        JOIN order_details AS d ON o.OrderID = d.OrderID
+        WHERE o.ShipCountry = 'USA'
     """)
     return
 
@@ -460,7 +553,7 @@ def _(mo, os, pl):
             return pl.DataFrame(_cursor.fetchall(), schema=_columns, orient="row")
 
     ask_server("SELECT TOP 5 SalesOrderID, OrderDate, Freight FROM Sales.SalesOrderHeader ORDER BY SalesOrderID")
-    return
+    return (ask_server,)
 
 
 @app.cell(hide_code=True)
@@ -483,6 +576,66 @@ def _(mo):
     3. Find the customers in `Sales.Customer` who never placed an order, and the products in `Production.Product` that never sold. *Check yourself: 701 customers and 238 products.*
 
     **Going further.** Answer one question of your own about AdventureWorks that needs three tables, and check it against a total you can get from one of them.
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT
+            (SELECT count(*) FROM Sales.SalesOrderHeader) AS orders,
+            (SELECT count(*) FROM Sales.SalesOrderDetail) AS order_lines,
+            (SELECT count(*)
+             FROM Sales.SalesOrderHeader AS h
+             JOIN Sales.SalesOrderDetail AS d
+                 ON h.SalesOrderID = d.SalesOrderID) AS joined
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The join has the same number of rows as SalesOrderDetail because each order line belongs to exactly one order. An order can have multiple order lines, so the order information is repeated for each line.
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT
+            (SELECT sum(Freight)
+             FROM Sales.SalesOrderHeader) AS freight,
+            (SELECT sum(h.Freight)
+             FROM Sales.SalesOrderHeader AS h
+             JOIN Sales.SalesOrderDetail AS d
+                 ON h.SalesOrderID = d.SalesOrderID) AS freight_after_join
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT c.CustomerID
+        FROM Sales.Customer AS c
+        LEFT JOIN Sales.SalesOrderHeader AS h
+            ON c.CustomerID = h.CustomerID
+        WHERE h.SalesOrderID IS NULL
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT p.ProductID, p.Name
+        FROM Production.Product AS p
+        LEFT JOIN Sales.SalesOrderDetail AS d
+            ON p.ProductID = d.ProductID
+        WHERE d.ProductID IS NULL
     """)
     return
 
