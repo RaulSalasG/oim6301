@@ -183,6 +183,14 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md("""
+    I expect more real towns with three letters because the model has more information about the patterns in the names.
+    """)
+    return
+
+
 @app.cell
 def _(count_next_letters, random, town_names):
     LETTERS_LOOKED_AT = 1
@@ -195,6 +203,38 @@ def _(count_next_letters, random, town_names):
     ]
     real_towns_made = sum(made in town_names for made in made_names)
     made_names, f"{real_towns_made} of 12 are real towns"
+    return
+
+
+@app.cell
+def _(count_next_letters, pl, random, town_names):
+    _rows = []
+    for _letters, _temperature in [(1, 1.0), (3, 1.0), (1, 0.3), (1, 2.0)]:
+        _counts = count_next_letters(town_names, _letters)
+        _generator = random.Random(7)
+        _names = [
+            make_town_name(_counts, _letters, _temperature, _generator)
+            for _ in range(12)
+        ]
+        _rows.append({
+            "Letters": _letters,
+            "Temperature": _temperature,
+            "Names": ", ".join(_names),
+            "Real towns": sum(_name in town_names for _name in _names),
+        })
+    pl.DataFrame(_rows)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md("""
+    With one letter, 0 out of 12 names are real towns. With three letters, 7 out of 12 are real towns.
+
+    A temperature of 0.3 makes the names more predictable and often shorter. A temperature of 2.0 makes them more unusual and less realistic.
+
+    Burton sounds like a possible Massachusetts town, but it is not one. I would need to check an official list of Massachusetts towns to know if it is real.
+    """)
     return
 
 
@@ -294,6 +334,24 @@ def _(mo):
     A real LLM is this program at a much larger size: pieces of words in place of letters, billions of numbers in place of 4,192, and much of the text people have published in place of 351 names. Training it this way gives a model that continues documents. A second stage of training, on conversations that people wrote and rated, makes it answer questions the way ChatGPT does.
 
     **Going further.** Read Karpathy's post, then ask your agent to explain the `gpt` function line by line.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md("""
+    The model learned common endings such as -ham and -ton without being told about them. Examples include bongham, bratham, wentham and neston.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md("""
+    Increasing the temperature from 0.5 to 1.0 produced more diverse and less realistic names, such as easthbrkfilesher and sanckbre. The final loss remained the same at 2.9837.
+
+    Reducing the training steps from 1,000 to 200 produced less realistic names, such as furbitld and masprwon. The model had less time to learn the patterns of Massachusetts town names.
     """)
     return
 
@@ -441,12 +499,12 @@ def _(MODEL, client, county_names, json, text_of):
         text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
         return json.loads(text)
 
-    def ask_for_values(sentence):
+    def ask_for_values(sentence, instructions=INSTRUCTIONS):
         model_reply = client.messages.create(
             model=MODEL,
             max_tokens=300,
             thinking={"type": "disabled"},
-            system=INSTRUCTIONS,
+            system=instructions,
             messages=[{"role": "user", "content": sentence}],
         )
         try:
@@ -457,7 +515,7 @@ def _(MODEL, client, county_names, json, text_of):
             return {"not a JSON object": text_of(model_reply)}, model_reply
         return values, model_reply
 
-    return (ask_for_values,)
+    return INSTRUCTIONS, ask_for_values
 
 
 @app.cell
@@ -687,7 +745,7 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
-    return
+    return (choose_priority,)
 
 
 @app.cell(hide_code=True)
@@ -721,14 +779,15 @@ def _(re, towns_by_priority):
 
 @app.cell
 def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
-    def explain_result(facts):
+    def explain_result(facts, allow_new_numbers=False):
         model_reply = client.messages.create(
             model=MODEL,
             max_tokens=200,
             thinking={"type": "disabled"},
             system=(
                 "Explain these facts to a home buyer in two sentences. "
-                "Use only the numbers given, and compute no new ones."
+                + ("Use only the numbers given." if allow_new_numbers
+                   else "Use only the numbers given, and compute no new ones.")
             ),
             messages=[{"role": "user", "content": facts}],
         )
@@ -739,7 +798,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
         "explanation": norfolk_explanation,
         "numbers not in the facts": numbers_not_given(norfolk_explanation, norfolk_facts),
     }
-    return
+    return (explain_result,)
 
 
 @app.cell(hide_code=True)
@@ -755,6 +814,113 @@ def _(mo):
 
     **Going further.** Ask your agent to add a third value, the number of bedrooms, to the JSON and to `check_values`.
     """)
+    return
+
+
+@app.cell
+def _(ask_for_values, find_towns):
+    own_sentence = "I am looking for a house in Wellesley for around $950,000."
+    own_values = ask_for_values(own_sentence)[0]
+    own_values, find_towns(own_sentence)
+    return own_sentence, own_values
+
+
+@app.cell(hide_code=True)
+def _(mo, own_values):
+    _county = own_values.get("county")
+    _answer = "This is the county I meant." if _county == "Norfolk" else "This is not the county I meant."
+    mo.md(f"I expected Norfolk because Wellesley is in Norfolk County. The model returned {_county}. {_answer}")
+    return
+
+
+@app.cell
+def _(ask_for_values, find_towns):
+    no_location_sentence = "We are looking for a house with three bedrooms for $700,000."
+    no_location_values = ask_for_values(no_location_sentence)[0]
+    no_location_values, find_towns(no_location_sentence)
+    return (no_location_values,)
+
+
+@app.cell(hide_code=True)
+def _(mo, no_location_values):
+    _county = no_location_values.get("county")
+    mo.md(f"The model returned {_county} for the county. I expected None because the sentence did not mention a location. My product should ask for a town or county instead of guessing.")
+    return
+
+
+@app.cell
+def _(INSTRUCTIONS, ask_for_values, check_values, own_sentence, own_values):
+    changed_instructions = INSTRUCTIONS.replace('"county"', '"town"')
+    changed_values = ask_for_values(own_sentence, changed_instructions)[0]
+    changed_problems = check_values(changed_values)
+    {
+        "Original response": own_values,
+        "Modified response": changed_values,
+        "Problems": changed_problems,
+    }
+    return changed_problems, changed_values
+
+
+@app.cell(hide_code=True)
+def _(changed_problems, changed_values, mo):
+    _missing = "county" not in changed_values
+    _result = "The model left out the county key." if _missing else "The model still included the county key."
+    _validation = f"The validation reported these problems: {changed_problems}." if changed_problems else "The validation did not report any problems."
+    mo.md(f"""
+    I changed the key county to town in the instructions. The new response was {changed_values}. {_result} {_validation}
+
+    A missing county key can pass check_values because get returns None when the key is missing. I would also check that both required keys are present.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md("""
+    For the sentence about people earning the most money, I expect the label highest income.
+    """)
+    return
+
+
+@app.cell
+def _(choose_priority):
+    own_priority_sentence = "We want to live in a town where people earn the most money."
+    train_sentence = "I want to know when the next train to Boston leaves."
+    own_priority_label = choose_priority(own_priority_sentence)
+    train_priority_label = choose_priority(train_sentence)
+    {
+        "Predicted priority": "highest income",
+        "Actual priority": own_priority_label,
+        "Train sentence priority": train_priority_label,
+    }
+    return own_priority_label, train_priority_label
+
+
+@app.cell(hide_code=True)
+def _(mo, own_priority_label, train_priority_label):
+    mo.md(f"""
+    The model chose {own_priority_label} for the first sentence and {train_priority_label} for the sentence about trains.
+
+    I would add a no match option so the model does not have to choose an unrelated category. The product could then ask the buyer what matters most.
+    """)
+    return
+
+
+@app.cell
+def _(explain_result, norfolk_facts, numbers_not_given):
+    new_explanation = explain_result(norfolk_facts, allow_new_numbers=True)
+    new_numbers = numbers_not_given(new_explanation, norfolk_facts)
+    {
+        "Explanation": new_explanation,
+        "Numbers not in the facts": new_numbers,
+    }
+    return (new_numbers,)
+
+
+@app.cell(hide_code=True)
+def _(mo, new_numbers):
+    _result = f"The check found these numbers: {new_numbers}." if new_numbers else "The check did not find any new numbers."
+    mo.md(f"I removed the instruction not to compute new numbers and ran the explanation again. {_result} The validation is still useful because the response can change each time.")
     return
 
 
@@ -779,6 +945,7 @@ def _():
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("a city outside Massachusetts", "I want to buy a house in Seattle, Washington, for $700,000.", 700_000, None),
     ]
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
@@ -839,6 +1006,36 @@ def _(mo):
     2. In a markdown cell, write the count, the cost of one request, and what that cost would be if 1,000 people used your product once a day for a month.
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo, test_results):
+    _last_test = test_results.row(-1, named=True)
+    _result = "The model returned the expected answer." if _last_test["right"] else "The model did not return the expected answer."
+    mo.md(f"""
+    My new test is a city outside Massachusetts. I expected a price of $700,000 and a county of None. The model returned {_last_test['the model']}. {_result}
+
+    None is the answer I want because Seattle is outside Massachusetts. The product should ask the user for a valid Massachusetts location.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo, test_results, test_tokens):
+    _total_cost = (
+        test_tokens["input tokens"] * 0.60 / 1_000_000
+        + test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    _cost_per_request = _total_cost / test_results.height
+    _monthly_cost = _cost_per_request * 1000 * 30
+    mo.md(f"""
+    The model got {test_results['right'].sum()} out of {test_results.height} answers right.
+
+    The estimated maximum cost of one request is USD {_cost_per_request:.8f}.
+
+    If 1,000 people use the product once a day for 30 days, the estimated maximum monthly cost is USD {_monthly_cost:.4f}.
     """)
     return
 
